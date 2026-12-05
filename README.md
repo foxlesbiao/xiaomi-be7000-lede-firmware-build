@@ -19,7 +19,9 @@ nlbwmon / arpbind / autoreboot / ddns / filetransfer / design 主题 / coremark�
 |---|---|
 | 精简 `include/target.mk` 的 `DEFAULT_PACKAGES.router` | Lean 默认给所有路由器装一整套应用，`make defconfig` 每次都会重新拉回来 |
 | 注释 `feeds.conf.default` 里的 helloworld | ssr-plus 的 `INCLUDE_*` 开关默认 `y`，会 `select` xray-core / 3proxy，删包删不掉 |
-| 给 mac80211 打 `505-ns-common-guard-for-6_18_65.patch` | 内核 6.18.65 把 `class.namespace` 改成返回 `const struct ns_common *`，backports 的条件还停在 `>= 7.0.0`，不加会编译失败 |
+
+mac80211 的 `ns_common` 补丁曾经也在这里，上游 `bc7f99d`（2026-11-26）已自己修好
+（`patches-qualcommbe/build/150-sysfs-backport.patch`），本地再打会 `Hunk FAILED`，已移除。
 
 ## 刷机前提
 
