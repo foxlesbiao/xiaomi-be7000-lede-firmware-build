@@ -1,16 +1,31 @@
 #!/bin/bash
 # 在 clone 出来的 lede 源码树里执行（工作目录 = openwrt/）
+# 用法: bash before-update-custom.sh [minimal|full]
 #
-# 只做两件"上游默认值不符合我们需求"的补偿：
+# minimal（默认，只做两件"上游默认值不符合我们需求"的补偿）：
 #   1. 砍掉 Lean 塞给所有路由器的默认应用大礼包（ssr-plus/vsftpd/vlmcsd/upnp/...）
 #      不改这里，`make defconfig` 每次都会把它们重新拉回来。
 #   2. 去掉 helloworld feed —— 里面的 ssr-plus 的 INCLUDE_* 开关默认 y，
 #      会 select xray-core 和 3proxy，光删包删不掉。
 #
+# full：完全保留上游 DEFAULT_PACKAGES.router 与 helloworld feed，作为对照/回退版本。
+#   rootfs 只有 40MB，full 版体积要盯。
+#
 # 曾经这里还有第 3 步：mac80211 的 ns_common 签名补丁（505）。
 # 上游 bc7f99d（2026-11-26）已改 patches-qualcommbe/build/150-sysfs-backport.patch
 # 自己处理 6.18.65+ 的 typed wiphy namespace 回调，再打我们的补丁只会 Hunk FAILED。
 set -euo pipefail
+
+VARIANT="${1:-minimal}"
+case "$VARIANT" in
+  minimal|full) ;;
+  *) echo "unknown variant: $VARIANT (expect minimal|full)" >&2; exit 2 ;;
+esac
+
+if [ "$VARIANT" = "full" ]; then
+  echo "[full] 源码树不动：保留上游 DEFAULT_PACKAGES.router 与 helloworld feed"
+  exit 0
+fi
 
 # ---------- 1. 精简 DEFAULT_PACKAGES.router ----------
 python3 - <<'PY'

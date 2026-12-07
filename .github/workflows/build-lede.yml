@@ -18,9 +18,15 @@ env:
 
 jobs:
   build:
-    name: build-be7000
+    name: build-be7000-${{ matrix.variant }}
     runs-on: ubuntu-22.04
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        # minimal = 精简 DEFAULT_PACKAGES.router（日常用）
+        # full    = 完全保留上游 DEFAULT_PACKAGES.router（对照/回退）
+        variant: [minimal, full]
 
     permissions:
       contents: write
@@ -63,7 +69,7 @@ jobs:
       - name: Apply custom changes to the tree
         run: |
           cd openwrt
-          bash "$GITHUB_WORKSPACE/before-update-custom.sh"
+          bash "$GITHUB_WORKSPACE/before-update-custom.sh" "${{ matrix.variant }}"
 
       - name: Update feeds
         run: cd openwrt && ./scripts/feeds update -a
@@ -72,11 +78,29 @@ jobs:
         run: cd openwrt && ./scripts/feeds install -a
 
       - name: Load custom config
+        env:
+          VARIANT: ${{ matrix.variant }}
         run: |
           cp "$GITHUB_WORKSPACE/.config" openwrt/.config
           cd openwrt
+          if [ "$VARIANT" = "full" ]; then
+            # full 版要的是上游默认大礼包，但 .config 里那批 "is not set" 会把它们挡回去。
+            # 清单从 target.mk 现读，不在仓库里另存一份会漂移的硬编码。
+            pkgs=$(awk 'p&&!/^\t/{exit} /^DEFAULT_PACKAGES\.router:=/{p=1; sub(/^[^:]*:=/,"")} p{print}' include/target.mk \
+                   | tr ' \t\\' '\n\n\n' | grep -v '^$')
+            echo "上游默认包 $(echo "$pkgs" | wc -l) 个"
+            for p in $pkgs; do
+              sed -i "/^# CONFIG_PACKAGE_${p} is not set$/d" .config
+              grep -q "^CONFIG_PACKAGE_${p}=y$" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
+            done
+          fi
           make defconfig
           grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|PROFILE)' .config
+          if [ "$VARIANT" = "full" ]; then
+            for p in $pkgs; do
+              grep -q "^CONFIG_PACKAGE_${p}=y$" .config || echo "缺少默认包: $p"
+            done
+          fi
 
       - name: Download packages
         run: |
@@ -102,7 +126,7 @@ jobs:
         uses: actions/upload-artifact@main
         if: steps.compile.outputs.status == 'success' && !cancelled()
         with:
-          name: BE7000_lede${{ env.FILE_DATE }}
+          name: BE7000_lede_${{ matrix.variant }}${{ env.FILE_DATE }}
           path: openwrt/bin/targets/qualcommbe/ipq95xx/*
           retention-days: 14
 
@@ -131,8 +155,8 @@ jobs:
         id: tag
         if: steps.weekly.outputs.release == 'true' && !cancelled()
         run: |
-          echo "tag=be7000_$(date +%Y.%m.%d-%H%M)" >> "$GITHUB_OUTPUT"
-          echo "name=BE7000 lede $(date +%Y.%m.%d)" >> "$GITHUB_OUTPUT"
+          echo "tag=be7000_${{ matrix.variant }}_$(date +%Y.%m.%d-%H%M)" >> "$GITHUB_OUTPUT"
+          echo "name=BE7000 lede ${{ matrix.variant }} $(date +%Y.%m.%d)" >> "$GITHUB_OUTPUT"
 
       - name: Create release
         uses: softprops/action-gh-release@v2
@@ -141,7 +165,10 @@ jobs:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: ${{ steps.tag.outputs.name }}
           body: |
-            XiaoMi BE7000 (IPQ9554 / ipq95xx) lede 精简固件
+            XiaoMi BE7000 (IPQ9554 / ipq95xx) lede 固件 — **${{ matrix.variant }}**
+
+            - minimal：精简 DEFAULT_PACKAGES.router，去掉 helloworld feed
+            - full：完全保留上游 DEFAULT_PACKAGES.router（含 ssr-plus/xray/vsftpd/vlmcsd 等）
             - 目标: qualcommbe / ipq95xx / DEVICE_xiaomi_be7000
             - 来源: coolsnowwolf/lede @ ${{ github.sha }}
             - 内容: 基础系统 + LuCI + 中文 + USB/extroot，未含 ShellCrash / nikki
@@ -164,7 +191,7 @@ jobs:
         uses: dev-drprasad/delete-older-releases@v0.3.4
         if: steps.weekly.outputs.release == 'true' && !cancelled()
         with:
-          keep_latest: 3
+          keep_latest: 6  # 两个变体各留 3 个
           delete_tags: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
