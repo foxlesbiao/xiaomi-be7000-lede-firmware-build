@@ -93,6 +93,12 @@ jobs:
               sed -i "/^# CONFIG_PACKAGE_${p} is not set$/d" .config
               grep -q "^CONFIG_PACKAGE_${p}=y$" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
             done
+            # 代理软件不进 full：ssr-plus 会 select xray-core + 3proxy，这一组约 12MB，
+            # 装进去 sysupgrade 47MB 直接超出 40MB 的 rootfs 槽；代理本来就走 ShellCrash。
+            for p in luci-app-ssr-plus xray-core 3proxy; do
+              sed -i "/^CONFIG_PACKAGE_${p}=y$/d; /^# CONFIG_PACKAGE_${p} is not set$/d" .config
+              echo "# CONFIG_PACKAGE_${p} is not set" >> .config
+            done
           fi
           make defconfig
           grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|PROFILE)' .config

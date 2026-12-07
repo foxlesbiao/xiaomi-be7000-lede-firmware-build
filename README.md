@@ -6,7 +6,7 @@
 | 变体 | `DEFAULT_PACKAGES.router` | helloworld feed | 用途 |
 |---|---|---|---|
 | `minimal` | 精简清单 | 关闭 | 日常刷机 |
-| `full` | **完全保留上游** | 保留 | 对照 / 回退 / 想用 ssr-plus 时 |
+| `full` | **保留上游全部默认应用，但剔除 ssr-plus/xray-core/3proxy** | 保留 | 对照 / 回退；代理软件不进镜像（那组约 12MB，会把 40MB 槽撑爆） |
 
 两个变体共用同一份 `.config`（目标板 + LuCI + 中文 + USB/extroot）；`full` 在 `make defconfig`
 前把上游 `DEFAULT_PACKAGES.router` 里的包显式写进 `.config`，否则会被 `.config` 里那批
@@ -19,10 +19,12 @@
 基础系统 + LuCI + 中文语言包 + USB/extroot 支持，两个变体**都不含** ShellCrash / nikki-concord
 （这两个装到 U 盘 extroot 里，避免挤爆 40MB 的 rootfs 槽）。
 
-`minimal` 包数 259（剔除：ssr-plus / vsftpd / vlmcsd / upnp / wol / nlbwmon / arpbind /
-autoreboot / ddns / filetransfer / design 主题 / coremark）。`full` 会把这些连同
-helloworld feed 里的 xray-core / 3proxy 一起带上，镜像明显更大——刷之前先看 Release 里的
-`sha256sums` 和包体大小。
+`minimal` 包数 251（剔除：ssr-plus / vsftpd / vlmcsd / upnp / wol / nlbwmon / arpbind /
+autoreboot / ddns / filetransfer / design 主题 / coremark）。
+
+`full` 保留这些默认应用（vsftpd / vlmcsd / ddns / upnp / wol / nlbwmon …），只排除
+ssr-plus + xray-core + 3proxy：这三个由 helloworld feed 的 `INCLUDE_*` 默认 select 进来，
+约 12MB，装上后 sysupgrade 47MB 直接超过 40MB 的 rootfs 槽。
 
 ## 为什么需要 `before-update-custom.sh`
 
