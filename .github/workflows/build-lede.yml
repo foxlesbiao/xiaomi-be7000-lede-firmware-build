@@ -142,6 +142,17 @@ jobs:
         run: |
           cd openwrt/bin/targets/qualcommbe/ipq95xx
           rm -rf packages
+          # 体积闸门：rootfs 槽只有 40MB，留 ~8MB 余量。上游新增默认包会悄悄把镜像推大，
+          # 刷进去才会在 sysupgrade 阶段炸，所以在构建期直接 fail。
+          LIMIT=33554432  # 32MiB
+          for f in *sysupgrade.bin; do
+            sz=$(stat -c%s "$f")
+            echo "$f = $((sz/1024/1024)) MiB ($sz bytes) / limit 32 MiB"
+            if [ "$sz" -gt "$LIMIT" ]; then
+              echo "::error::$f 超体积上限 32MiB，rootfs 槽 40MB 将不够用"
+              exit 1
+            fi
+          done
           echo "FIRMWARE=$PWD" >> "$GITHUB_ENV"
           echo "status=success" >> "$GITHUB_OUTPUT"
 
